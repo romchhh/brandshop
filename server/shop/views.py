@@ -13,7 +13,6 @@ from rest_framework import generics
 from rest_framework.pagination import PageNumberPagination
 
 from shop.api_json_cache import api_json_cache_ttl_seconds
-from shop.catalog_import import run_product_sync
 from shop.promotional_rules import effective_promotional_price, promo_excluded_catalog_titles
 
 from .enums import OrderPaymentStatusEnum, PaymentMethodEnum
@@ -727,7 +726,7 @@ class BotStatisticsView(APIView):
 
 class BotSyncProductsView(APIView):
     """
-    Повне оновлення каталогу з Google Таблиць (те саме, що manage.py update_products).
+    Ставить повне оновлення каталогу в Celery (не блокує gunicorn).
     Не відкривайте цей URL публічно без захисту на рівні мережі/nginx.
     """
 
@@ -735,11 +734,18 @@ class BotSyncProductsView(APIView):
     permission_classes = []
 
     def post(self, request, *args, **kwargs):
+        from shop.tasks import enqueue_catalog_sync
+
         try:
-            run_product_sync(log=lambda m: None)
+            queued = enqueue_catalog_sync(trigger="bot")
         except Exception as e:
             return Response(
                 {"ok": False, "error": str(e)},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        return Response({"ok": True}, status=status.HTTP_200_OK)
+        if not queued:
+            return Response(
+                {"ok": True, "queued": False, "detail": "already running"},
+                status=status.HTTP_200_OK,
+            )
+        return Response({"ok": True, "queued": True}, status=status.HTTP_202_ACCEPTED)

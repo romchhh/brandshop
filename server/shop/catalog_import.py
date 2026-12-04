@@ -811,6 +811,12 @@ def run_product_sync(log=print, *, trigger: str = "schedule"):
     finally:
         _SyncLogBridge.fn = None
         _sync_import_set_active(False)
+        try:
+            import gc
+
+            gc.collect()
+        except Exception:
+            pass
 
     removed = hidden = orphans = 0
     report(0.97, "Прибираю товари і фото, яких уже немає", force=True)

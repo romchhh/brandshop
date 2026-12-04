@@ -1,5 +1,4 @@
 import logging
-import threading
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -7,33 +6,22 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.decorators.http import require_GET, require_POST
 
-from shop.catalog_import import run_product_sync
 from shop.models import CatalogSyncState
 from shop.sync_schedule import get_sync_state
+from shop.tasks import enqueue_catalog_sync
 
 logger = logging.getLogger(__name__)
-_lock = threading.Lock()
 
 
 def _can_sync_products(user):
     return user.is_active and user.is_staff and user.has_perm("shop.change_product")
 
 
-def _run_in_background():
-    try:
-        run_product_sync(log=lambda m: logger.info(str(m).rstrip("\n")), trigger="manual")
-    except Exception:
-        logger.exception("manual catalog sync failed")
-    finally:
-        _lock.release()
-
-
 @staff_member_required
 @require_POST
 def update_products_from_sheets(request):
     """
-    POST: ставить імпорт у фоновий потік цього процесу.
-    Не чекає закінчення (інакше gunicorn обриває довгий запит) і не залежить від Celery.
+    POST: ставить імпорт у Celery (окремий процес), gunicorn лишається вільним для /admin і API.
     """
     if not _can_sync_products(request.user):
         messages.error(request, "Немає права оновлювати товари.")
@@ -44,15 +32,23 @@ def update_products_from_sheets(request):
         messages.warning(request, "Оновлення вже виконується. Зачекайте й оновіть сторінку.")
         return redirect("admin:shop_product_changelist")
 
-    if not _lock.acquire(blocking=False):
-        messages.warning(request, "Оновлення вже запущене в цьому процесі.")
+    try:
+        queued = enqueue_catalog_sync(trigger="manual")
+    except Exception:
+        logger.exception("не вдалося поставити sync у Celery")
+        messages.error(
+            request,
+            "Не вдалося поставити оновлення в чергу. Перевірте Celery/Redis і логи server.",
+        )
         return redirect("admin:shop_product_changelist")
 
-    threading.Thread(target=_run_in_background, name="catalog-sync-manual", daemon=True).start()
-    messages.success(
-        request,
-        "Оновлення запущено. Прогрес видно на цій сторінці.",
-    )
+    if not queued:
+        messages.warning(request, "Оновлення вже виконується. Зачекайте й оновіть сторінку.")
+    else:
+        messages.success(
+            request,
+            "Оновлення поставлено в чергу (Celery). Прогрес видно на цій сторінці.",
+        )
     return redirect("admin:shop_product_changelist")
 
 

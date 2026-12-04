@@ -11,23 +11,45 @@ from shop.catalog_import import (
 from shop.catalog_sheet_sources import iter_catalog_import_jobs
 from shop.models import Product
 
+_runlog = logging.getLogger(__name__)
+
 
 @shared_task(
     queue="default",
     time_limit=7200,
     soft_time_limit=7000,
     ignore_result=True,
+    acks_late=True,
 )
-def sync_products_from_sheets():
-    """Повний імпорт/оновлення товарів з Google Таблиць (як manage.py update_products)."""
-    _runlog = logging.getLogger(__name__)
-    _runlog.info("Celery: sync_products_from_sheets started")
+def sync_products_from_sheets(trigger: str = "schedule"):
+    """
+    Повний імпорт каталогу з Google Таблиць.
+    Завжди в Celery — не в gunicorn (інакше 502 на 1 worker під час sync).
+    """
+    _runlog.info("Celery: sync_products_from_sheets started trigger=%s", trigger)
     try:
-        run_product_sync(log=lambda m: _runlog.info(m.rstrip("\n")), trigger="schedule")
+        run_product_sync(
+            log=lambda m: _runlog.info(m.rstrip("\n")),
+            trigger=trigger or "schedule",
+        )
     except Exception:
         _runlog.exception("Celery: sync_products_from_sheets failed")
         raise
     _runlog.info("Celery: sync_products_from_sheets finished OK")
+
+
+def enqueue_catalog_sync(*, trigger: str = "manual") -> bool:
+    """
+    Ставить імпорт у чергу Celery.
+    Повертає False, якщо sync уже running (не дублюємо задачу).
+    """
+    from shop.sync_schedule import get_sync_state
+
+    state = get_sync_state()
+    if state.status == "running":
+        return False
+    sync_products_from_sheets.apply_async(kwargs={"trigger": trigger})
+    return True
 
 
 @shared_task(queue="default")

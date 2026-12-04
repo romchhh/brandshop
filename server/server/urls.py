@@ -22,8 +22,11 @@ from django.views.static import serve
 
 from shop.admin_views import catalog_sync_status, update_products_from_sheets
 from shop.feed_views import ShopFeedXmlView
+from shop.health_views import HealthzView, ReadyzView
 
 urlpatterns = [
+    path("healthz/", HealthzView.as_view(), name="healthz"),
+    path("readyz/", ReadyzView.as_view(), name="readyz"),
     path("feed.xml", ShopFeedXmlView.as_view(), name="shop-feed-xml"),
     path(
         "admin/update-products-from-sheets/",

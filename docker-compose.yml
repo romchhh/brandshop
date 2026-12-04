@@ -20,15 +20,15 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=64MB
+      - shared_buffers=48MB
       - -c
-      - effective_cache_size=256MB
+      - effective_cache_size=192MB
       - -c
-      - work_mem=4MB
+      - work_mem=2MB
       - -c
       - maintenance_work_mem=32MB
       - -c
-      - max_connections=40
+      - max_connections=30
     # Лише внутрішня мережа — не світити Postgres у світ
     expose:
       - "5432"
@@ -37,6 +37,7 @@ services:
     networks:
       - djangonetwork
     restart: unless-stopped
+    mem_limit: 384m
 
   redis:
     image: redis:7-alpine
@@ -48,7 +49,7 @@ services:
       - --appendonly
       - "no"
       - --maxmemory
-      - 96mb
+      - 64mb
       - --maxmemory-policy
       - allkeys-lru
     expose:
@@ -58,6 +59,7 @@ services:
     networks:
       - djangonetwork
     restart: unless-stopped
+    mem_limit: 96m
 
   server:
     build:
@@ -82,9 +84,11 @@ services:
       BOT_TOKEN: ${TELEGRAM_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
       ADMIN_IDS: ${ADMIN_IDS:-}
-      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-3600}
+      # HTTP timeout короткий: довгий імпорт лише в Celery
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-90}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
-      GUNICORN_THREADS: ${GUNICORN_THREADS:-2}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-3}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-200}
       CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
       CELERY_LOGLEVEL: ${CELERY_LOGLEVEL:-warning}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}
@@ -100,6 +104,20 @@ services:
       - project_db
       - redis
     restart: unless-stopped
+    # Залишає RAM для клієнта/бота; при OOM Docker перезапустить контейнер
+    mem_limit: 900m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
 
   bot:
     build:
