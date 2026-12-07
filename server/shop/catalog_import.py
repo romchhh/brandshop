@@ -279,10 +279,7 @@ def _verify_product_photo_saved(product: Product, article_label: str) -> None:
         _sync_logger.error(msg)
         _sync_emit(msg)
         return
-    disk = "так" if exists is True else "не перевірено"
-    _sync_emit(
-        f"sync photo ok: article={article_label} — БД: «{name}»; файл у storage: {disk}"
-    )
+    # Успіх не логимо на кожен товар — інакше Celery/диск забиваються на 1800+ рядках.
 
 
 def _drive_file_id(link: str) -> str | None:
@@ -730,12 +727,12 @@ def run_product_sync(log=print, *, trigger: str = "schedule"):
             ind = 1
             row_total = max(len(rows), 1)
             for row in rows:
-                if ind == 1 or ind % 200 == 0:
+                if ind == 1 or ind % 400 == 0 or ind == len(rows):
                     log(f"{catalog_title}: {ind} / {len(rows)}")
-                if ind == 1 or ind % 100 == 0 or ind == len(rows):
                     report(
                         job_base + job_span * (min(ind, row_total) / row_total),
                         f"«{catalog_title}» · {min(ind, len(rows))} / {len(rows)} · таблиця {job_index + 1} з {len(jobs)}",
+                        force=True,
                     )
                 ind += 1
                 if fields["article"] >= len(row):
@@ -947,30 +944,6 @@ def _sheets_api():
     return _sheets_service
 
 
-def get_sheet_id_by_index(spreadsheet_id, sheet_index):
-    titles = _spreadsheet_sheet_titles(spreadsheet_id)
-    if sheet_index < 0 or sheet_index >= len(titles):
-        raise ValueError(f"Індекс аркуша {sheet_index} поза межами (0 - {len(titles) - 1}).")
-    return titles[sheet_index]
-
-
-def get_google_sheet_data_by_index(spreadsheet_id, sheet_index, range_name=None):
-    sheet_title = get_sheet_id_by_index(spreadsheet_id, sheet_index)
-
-    full_range = sheet_title if not range_name else f"{sheet_title}!{range_name}"
-
-    def _vals():
-        return (
-            _sheets_api()
-            .spreadsheets()
-            .values()
-            .get(spreadsheetId=spreadsheet_id, range=full_range)
-        )
-
-    result = _google_execute(_vals, label=f"sheets.values:{spreadsheet_id[:8]}")
-    return result.get("values", [])
-
-
 def update_product(product: Product, row, fields, catalog_title):
     dirty: set[str] = set()
 
@@ -1080,13 +1053,8 @@ def update_product(product: Product, row, fields, catalog_title):
         elif _photo_unchanged(product, cell):
             pass
         elif _photo_cell_usable(cell):
-            pv = _photo_cell_preview_for_log(cell)
-            _sync_emit(f"sync photo try: article={product.article} — посилання з таблиці: «{pv}»")
             ph, ph_err = download_photo(cell)
             if ph is not None:
-                # Видаляємо старий файл лише після успішного завантаження нового,
-                # щоб не накопичувались дублікати з суфіксами (_DnryELM, _ah4e0tR…).
-                # Django додає суфікс якщо файл вже існує — тому явно видаляємо і очищаємо поле.
                 if product.photo and product.photo.name:
                     try:
                         product.photo.storage.delete(product.photo.name)
@@ -1153,8 +1121,6 @@ def create_product(row, fields, catalog_title, article: str):
                 f"арт.{art}: «{pv}» (потрібен https або посилання Google Drive / id файлу)"
             )
         elif _photo_cell_usable(cell):
-            pv = _photo_cell_preview_for_log(cell)
-            _sync_emit(f"sync photo try: article={art} — посилання з таблиці: «{pv}»")
             photo, ph_err = download_photo(cell)
             if photo is not None:
                 if product.photo and product.photo.name:
@@ -1467,14 +1433,3 @@ def download_photo(link) -> tuple[ContentFile | None, str | None]:
         return None, f"виняток: {e!s}"
 
 
-def get_google_sheet_data(spreadsheet_id, range_name):
-    creds = Credentials.from_service_account_file(
-        CREDENTIALS_FILE, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"]
-    )
-    service = build("sheets", "v4", credentials=creds)
-
-    sheet = service.spreadsheets()
-    result = sheet.values().get(spreadsheetId=spreadsheet_id, range=range_name).execute()
-    values = result.get("values", [])
-
-    return values

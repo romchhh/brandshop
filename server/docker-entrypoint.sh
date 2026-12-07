@@ -13,9 +13,7 @@ do
 done
 echo "Database migrations OK."
 
-python -c "import os; os.environ.setdefault('DJANGO_SETTINGS_MODULE','server.settings'); import django; django.setup(); from shop.beat_setup import ensure_catalog_sync_periodic_tasks; ensure_catalog_sync_periodic_tasks()" || true
-
-# Статика для адмінки (Whitenoise) — тихо, якщо вже зібрано
+# Розклад sync створюється post_migrate (ShopConfig); collectstatic — тихо
 python manage.py collectstatic --noinput 2>/dev/null || true
 
 # HTTP: короткий timeout (довгий sync лише в Celery). 1 worker + кілька threads на малий VPS.
