@@ -290,10 +290,6 @@ CATALOG_SHEET_SOURCES: List[Dict[str, Any]] = [
 ]
 
 
-def get_catalog_sheet_sources() -> List[Dict[str, Any]]:
-    return CATALOG_SHEET_SOURCES
-
-
 def iter_catalog_import_jobs() -> Iterator[Tuple[str, str, Dict[str, Any]]]:
     """(назва каталогу, spreadsheet_id, поля мапінгу колонок без catalog/link)."""
     for item in CATALOG_SHEET_SOURCES:

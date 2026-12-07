@@ -157,21 +157,6 @@ class ProductAdmin(admin.ModelAdmin):
         return self.fieldsets
 
 
-@admin.register(ProductProperty)
-class ProductPropertyAdmin(admin.ModelAdmin):
-    list_display = ("title", "product", "active", "thumb")
-    list_filter = ("active",)
-    search_fields = ("title", "product__title", "product__article")
-    autocomplete_fields = ("product",)
-    list_select_related = ("product",)
-    list_per_page = 50
-    list_editable = ("active",)
-
-    @admin.display(description="Фото")
-    def thumb(self, obj):
-        return _thumb(obj.photo)
-
-
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0

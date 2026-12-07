@@ -25,7 +25,6 @@ const NAME_REGEX = /^[А-ЯІЇЄҐа-яіїєґ]+(?:-[А-ЯІЇЄҐа-яіїє�
 const PAYMENTS = {
     online: 'online',
     imposed: 'imposed_payment',
-    cryptocurrency: 'cryptocurrency',
 }
 const PAYMENT_OPTIONS = [
     {

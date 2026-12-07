@@ -1,47 +1,63 @@
 import { call, put, takeLatest } from 'redux-saga/effects';
 import axios from 'axios';
 
-import {API_HOST} from "@/lib/constants";
+import { API_HOST } from "@/lib/constants";
 import {
     fetchOrdersSuccess,
     fetchOrdersRequest,
-    createOrderRequest
+    createOrderRequest,
 } from "@/store/orderSlice";
-import {resetBasketItems} from "@/store/basketItemSlice";
+import { resetBasketItems } from "@/store/basketItemSlice";
 
 function* fetchOrdersSaga(action) {
-    const { status, userId } = action.payload
+    const { status, userId } = action.payload;
 
     try {
-        const response = yield call(axios.get, `${API_HOST}/api/user/${userId}/orders`, {headers: {'ngrok-skip-browser-warning': 'test'}, params: { status }});
+        const response = yield call(
+            axios.get,
+            `${API_HOST}/api/user/${userId}/orders`,
+            { params: { status } },
+        );
         yield put(fetchOrdersSuccess(response.data));
     } catch (error) {
     }
 }
 
 function* createOrderSaga(action) {
-    const { userId, onRedirect, city, warehouse, phoneNumber, fullName, paymentMethod, promocodeId, notes, deliveryMethod } = action.payload
+    const {
+        userId,
+        onRedirect,
+        city,
+        warehouse,
+        phoneNumber,
+        fullName,
+        paymentMethod,
+        promocodeId,
+        notes,
+        deliveryMethod,
+    } = action.payload;
     try {
-        const params = {
+        const params: Record<string, unknown> = {
             phone_number: `+380${phoneNumber}`,
             full_name: fullName,
             payment_method: paymentMethod,
             delivery_method: deliveryMethod,
             promocode_id: promocodeId,
-            notes
+            notes,
         };
 
-        // Додаємо поля міста та відділення тільки якщо це доставка Новою Поштою
         if (deliveryMethod === 'Нова пошта') {
             params.city = city;
             params.warehouse = warehouse;
         }
 
-        const response = yield call(axios.post, `${API_HOST}/api/user/${userId}/orders/`, {
-            headers: {'ngrok-skip-browser-warning': 'test'},
-            params
-        });
-        
+        // API очікує поля у body.params
+        const response = yield call(
+            axios.post,
+            `${API_HOST}/api/user/${userId}/orders/`,
+            { params },
+        );
+
         yield put(resetBasketItems());
         onRedirect(response.data.invoice_url);
     } catch (error) {

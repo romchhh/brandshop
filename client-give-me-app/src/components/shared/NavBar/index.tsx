@@ -3,26 +3,14 @@
 import { Header } from "antd/lib/layout/layout";
 import Image from "next/image";
 import { Badge } from "antd";
-import React, { useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import React from "react";
+import { useSelector } from "react-redux";
 import { RootState } from "@/store/store";
-import { useInitData } from "@telegram-apps/sdk-react";
-import { getUserId } from "@/lib/helpers";
-import { fetchUserRequest } from "@/store/userSlice";
 import { TABS_PROPS } from "@/app/layout";
 import { useRouter } from "next/navigation";
 
 export const NavBar = ({ pathname, showSidebarMenu, setShowSidebarMenu }) => {
-    const dispatch = useDispatch();
     const user = useSelector((state: RootState) => state.user.user);
-    const initData = useInitData(true);
-    const userId = getUserId(initData);
-    useEffect(() => {
-        if (userId) {
-            dispatch(fetchUserRequest({ userId }));
-        }
-    }, [pathname, userId]);
-
     const router = useRouter();
 
     const goToBasket = () => {
@@ -41,7 +29,6 @@ export const NavBar = ({ pathname, showSidebarMenu, setShowSidebarMenu }) => {
         setShowSidebarMenu(false);
         router.push("/favorites");
     };
-    const goToSidebar = () => setShowSidebarMenu(true);
 
     return (
         <Header className="nav-bar" style={{ position: "sticky", bottom: "0%" }}>

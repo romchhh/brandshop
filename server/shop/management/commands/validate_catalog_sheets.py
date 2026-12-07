@@ -1,8 +1,6 @@
 """Перевірка доступу до Google Таблиць і мапінгу колонок (без змін у БД)."""
 from __future__ import annotations
 
-from collections import Counter
-
 from django.core.management.base import BaseCommand
 
 from shop.catalog_import import (

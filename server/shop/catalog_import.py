@@ -603,15 +603,8 @@ def _prune_products_missing_from_sheets(
             log(f"Каталог «{title}» не чистимо: таблицю не вдалося прочитати повністю.")
             continue
         articles = seen_by_catalog.get(title, set())
-        ids = list(
-            Product.objects.filter(catalog__title=title)
-            .exclude(article="")
-            .values_list("pk", flat=True)
-        )
-        for pk in ids:
-            product = Product.objects.filter(pk=pk).first()
-            if product is None:
-                continue
+        # Один queryset на каталог (без N+1 по pk)
+        for product in Product.objects.filter(catalog__title=title).exclude(article=""):
             key = _normalize_article(product.article).lower()
             if key in articles:
                 continue
@@ -649,7 +642,8 @@ def run_product_sync(log=print, *, trigger: str = "schedule"):
     loaded_catalogs: set[str] = set()
     unsafe_catalogs: set[str] = set()
 
-    notify_sync_started(source="Імпорт")
+    if _catalog_sync_tg_verbose():
+        notify_sync_started(source="Імпорт")
     _clear_sync_runtime_caches()
     try:
         _warm_sync_runtime_caches()
@@ -808,12 +802,6 @@ def run_product_sync(log=print, *, trigger: str = "schedule"):
     finally:
         _SyncLogBridge.fn = None
         _sync_import_set_active(False)
-        try:
-            import gc
-
-            gc.collect()
-        except Exception:
-            pass
 
     removed = hidden = orphans = 0
     report(0.97, "Прибираю товари і фото, яких уже немає", force=True)

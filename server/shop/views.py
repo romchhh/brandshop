@@ -4,7 +4,6 @@ import hmac
 import json
 from datetime import timedelta
 from decimal import Decimal
-import time
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -36,7 +35,7 @@ from rest_framework.views import APIView
 from django.db.models import Count, Q, Sum, Case, When, IntegerField
 
 from .telegram import TelegramAdmin
-from .wayforpayadmin import secret_key, WayForPayAdmin
+from .wayforpayadmin import secret_key
 
 
 class PublicProductPagination(PageNumberPagination):
@@ -140,10 +139,6 @@ class WayForPayHookView(generics.CreateAPIView):
     def post(self, request):
         params = json.loads(list(request.data.keys())[0])
         orderReference = params.get('orderReference')
-        transactionStatus = params.get('transactionStatus')
-
-        print(transactionStatus)
-        print(orderReference)
 
         time = int(timezone.now().timestamp())
         body_status = 'accept'
@@ -208,7 +203,7 @@ class BasketItemUpdateView(generics.UpdateAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PromotionalProductList(generics.ListCreateAPIView):
+class PromotionalProductList(generics.ListAPIView):
     serializer_class = ProductCardSerializer
     pagination_class = PublicProductPagination
 
@@ -250,7 +245,7 @@ class PromotionalProductList(generics.ListCreateAPIView):
         return response
 
 
-class ProductDetail(generics.RetrieveUpdateDestroyAPIView):
+class ProductDetail(generics.RetrieveAPIView):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
@@ -615,20 +610,14 @@ class UserOrdersView(generics.ListCreateAPIView):
 
             basket_items.delete()
 
-        # if order.payment_method == PaymentMethodEnum.ONLINE.value:
-        #    invoice_url = WayForPayAdmin.create_invoice(str(order.id), str(total_amount - promotion_amount - promocode_amount))
-        #    if invoice_url:
-        #        order.invoice_url = invoice_url
-        #        order.save()
-
         try:
             TelegramAdmin.create_order_message(order)
-        except:
+        except Exception:
             pass
 
         try:
             TelegramAdmin.create_order_client_message(order)
-        except:
+        except Exception:
             pass
 
         serializer = OrderSerializer(order)

@@ -6,7 +6,6 @@ import {CachedRemoteImage} from "@/components/shared/CachedRemoteImage";
 import {Flex, Spin, Col, Row, Divider, Space, List, Button} from "antd";
 import {useDispatch, useSelector} from "react-redux";
 import {useEffect, useMemo, useState} from "react";
-import { reduce } from "ramda";
 
 import {RootState} from "@/store/store";
 import {useInitData} from "@telegram-apps/sdk-react";
@@ -35,9 +34,22 @@ export default function Basket() {
     const isLoading = useSelector((state: RootState) => state.basketItem.loading);
     const initData = useInitData(true);
     const isEmpty = useMemo(() => !isPresent(basketItems), [basketItems])
-    const amount = useMemo(() => reduce((acc, item) => acc + (item.quantity * parseFloat(item.product.price)), 0, basketItems), [basketItems])
-    const promotionalAmount = useMemo(() => reduce((acc, item) => acc + item.quantity * (parseFloat(item.product.price) - (parseFloat(item.product.promotional_price) ? parseFloat(item.product.promotional_price) : parseFloat(item.product.price))), 0, basketItems), [basketItems])
-    const totalQuantity = useMemo(() => reduce((acc, item) => acc + item.quantity, 0, basketItems), [basketItems])
+    const amount = useMemo(
+        () => basketItems.reduce((acc, item) => acc + item.quantity * parseFloat(item.product.price), 0),
+        [basketItems],
+    )
+    const promotionalAmount = useMemo(
+        () => basketItems.reduce((acc, item) => {
+            const price = parseFloat(item.product.price)
+            const promo = parseFloat(item.product.promotional_price)
+            return acc + item.quantity * (price - (promo || price))
+        }, 0),
+        [basketItems],
+    )
+    const totalQuantity = useMemo(
+        () => basketItems.reduce((acc, item) => acc + item.quantity, 0),
+        [basketItems],
+    )
     const [isOrderSteps, setIsOrderSteps] = useBoolean(false)
     const total = amount - promotionalAmount
 

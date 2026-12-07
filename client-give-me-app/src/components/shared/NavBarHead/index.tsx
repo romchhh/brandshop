@@ -29,14 +29,6 @@ export const NavBarHead = ({pathname, showSidebarMenu, setShowSidebarMenu}) => {
         setShowSidebarMenu(false)
         router.push('/basket')
     }
-    const goToCatalog = () => {
-        setShowSidebarMenu(false)
-        router.push('/')
-    }
-    const goToViews = () => {
-        setShowSidebarMenu(false)
-        router.push('/views')
-    }
     const goToSidebar = () => setShowSidebarMenu(true)
 
     const goToTelegram = () => {

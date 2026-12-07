@@ -1,6 +1,3 @@
-/** Лише `next dev` — не плутати з NEXT_PUBLIC_DEV (Docker). Мок Telegram у mockEnv.ts. */
-export const DEV = process.env.NODE_ENV === 'development'
-
 function normalizeBase(url: string): string {
     return url.trim().replace(/\/$/, '')
 }

@@ -1,5 +1,4 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { map, when, propEq, assoc } from 'ramda'
 
 interface BasketItemState {
     basketItems: any[];

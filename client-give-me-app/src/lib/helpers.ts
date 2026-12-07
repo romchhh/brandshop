@@ -1,5 +1,3 @@
-import { pathOr } from 'ramda'
-
 const WEB_UID_KEY = 'brandshop_web_uid'
 
 /** Стабільний ID гостя на сайті (діапазон поза типовими Telegram id). */
@@ -34,7 +32,7 @@ export const getUserId = (initData: unknown): number => {
       /* ignore */
     }
   }
-  const tgId = pathOr(null, ['user', 'id'], initData as object)
+  const tgId = (initData as { user?: { id?: number } } | null)?.user?.id
   if (tgId != null) {
     return Number(tgId)
   }

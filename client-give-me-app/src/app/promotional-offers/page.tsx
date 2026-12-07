@@ -8,14 +8,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMount } from "react-use";
 import { emptyText } from "@/components/shared/EmptyText";
 import { fetchPromotionalProductsRequest } from "@/store/productSlice";
-import _ from "lodash";
 import classNames from "classnames";
 
 import "./index.css";
 import { ProductPreview } from "@/components/shared/ProductPreview";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
-
-const groupProduct = (products: any[]) => _.groupBy(products, "catalog_title");
+import { groupBy } from "@/lib/utils";
 
 export default function PromotionalOffers() {
     const dispatch = useDispatch();
@@ -64,7 +62,7 @@ export default function PromotionalOffers() {
             filteredProducts = filteredProducts.filter((product) => product.catalog_title === category);
         }
 
-        setGroupedProducts(groupProduct(filteredProducts));
+        setGroupedProducts(groupBy(filteredProducts, "catalog_title"));
     };
 
     const categories = products?.length
@@ -82,7 +80,7 @@ export default function PromotionalOffers() {
     });
 
     useEffect(() => {
-        setGroupedProducts(groupProduct(products || []));
+        setGroupedProducts(groupBy(products || [], "catalog_title"));
     }, [products]);
 
     const loadMore = useCallback(() => {

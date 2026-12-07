@@ -32,10 +32,7 @@ function FavoritesPage() {
             const cached = readApiCache(cacheKey);
             let data = cached;
             if (!data) {
-                const res = await axios.get(`${API_HOST}/api/products/by-ids/`, {
-                    params,
-                    headers: { "ngrok-skip-browser-warning": "test" },
-                });
+                const res = await axios.get(`${API_HOST}/api/products/by-ids/`, { params });
                 data = res.data;
                 writeApiCache(cacheKey, data);
             }

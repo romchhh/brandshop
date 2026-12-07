@@ -3,8 +3,8 @@
 
 FROM node:18-alpine AS deps
 WORKDIR /app
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --network-timeout 120000
+COPY package.json package-lock.json ./
+RUN npm ci
 
 FROM node:18-alpine AS builder
 WORKDIR /app
@@ -21,7 +21,7 @@ ENV NEXT_PUBLIC_API_HOST=$NEXT_PUBLIC_API_HOST \
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN mkdir -p public/media && yarn build
+RUN mkdir -p public/media && npm run build
 
 FROM node:18-alpine AS runner
 WORKDIR /app

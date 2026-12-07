@@ -85,7 +85,6 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ORIGIN_ALLOW_ALL = True
 CORS_ALLOW_CREDENTIALS = False
 CORS_ALLOW_HEADERS = [
-    "ngrok-skip-browser-warning",
     'Content-Type',
 ]
 ROOT_URLCONF = 'server.urls'

@@ -45,10 +45,7 @@ function* fetchCatalogsSaga(action: { payload?: { page?: number; append?: boolea
                 return;
             }
         }
-        const response = yield call(axios.get, `${API_HOST}/api/catalogs/`, {
-            headers: { 'ngrok-skip-browser-warning': 'test' },
-            params,
-        });
+        const response = yield call(axios.get, `${API_HOST}/api/catalogs/`, { params });
         const data = response.data;
         writeApiCache(cacheKey, data);
         const results = Array.isArray(data) ? data : data.results ?? [];
@@ -79,10 +76,7 @@ function* fetchCatalogSaga(action) {
             );
             return;
         }
-        const response = yield call(axios.get, `${API_HOST}/api/catalogs/${id}`, {
-            headers: { 'ngrok-skip-browser-warning': 'test' },
-            params,
-        });
+        const response = yield call(axios.get, `${API_HOST}/api/catalogs/${id}`, { params });
         const catalog = normalizeCatalogPage(response.data, page);
         writeApiCache(cacheKey, catalog);
         yield put(

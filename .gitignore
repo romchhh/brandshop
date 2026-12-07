@@ -37,8 +37,6 @@ client-give-me-app/.next/
 client-give-me-app/out/
 client-give-me-app/yarn-error.log*
 client-give-me-app/npm-debug.log*
-# Збірка через yarn — package-lock не потрібен
-client-give-me-app/package-lock.json
 
 # OS / IDE
 .DS_Store

@@ -4,7 +4,6 @@ import { Flex, List } from "antd";
 import { Search } from "@/components/shared/Search";
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import _ from "lodash";
 import { emptyText } from "@/components/shared/EmptyText";
 import { ProductPreview } from "@/components/shared/ProductPreview";
 import classNames from "classnames";
@@ -13,8 +12,7 @@ import { buildListCacheKey, readApiCache, writeApiCache } from "@/lib/apiCache";
 import { beginPageWork } from "@/lib/pageWork";
 import { Loader } from "@/components/shared/Loader";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
-
-const groupProduct = (products: any[]) => _.groupBy(products, "catalog_title");
+import { groupBy } from "@/lib/utils";
 
 function parsePageBody(data: unknown): { chunk: any[]; next: boolean } {
     if (Array.isArray(data)) {
@@ -38,10 +36,7 @@ export default function NewProducts() {
         const hit = readApiCache(cacheKey);
         let data = hit;
         if (!data) {
-            const res = await axios.get(`${API_HOST}/api/new-products/`, {
-                headers: { "ngrok-skip-browser-warning": "test" },
-                params,
-            });
+            const res = await axios.get(`${API_HOST}/api/new-products/`, { params });
             data = res.data;
             writeApiCache(cacheKey, data);
         }
@@ -76,7 +71,7 @@ export default function NewProducts() {
     const filtered = searchQuery.trim()
         ? items.filter((p) => p.title?.toLowerCase().includes(searchQuery.trim().toLowerCase()))
         : items;
-    const groupedProducts = groupProduct(filtered);
+    const groupedProducts = groupBy(filtered, "catalog_title");
 
     const onSearch = (event) => setSearchQuery(event.target.value);
     const onClearSearch = () => setSearchQuery("");

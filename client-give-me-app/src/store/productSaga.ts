@@ -23,10 +23,7 @@ function* fetchProductSaga(action) {
             return;
         }
         const url = `${API_HOST}/api/products/${productId}`;
-        const response = yield call(axios.get, url, {
-            headers: { "ngrok-skip-browser-warning": "test" },
-            params: { userId },
-        });
+        const response = yield call(axios.get, url, { params: { userId } });
         writeApiCache(cacheKey, response.data);
         yield put(fetchProductSuccess(response.data));
     } catch (error) {
@@ -47,10 +44,7 @@ function* fetchViewProductsSaga(action: { payload: number | { userId: number; pa
             yield put(fetchViewProductsSuccess({ ...(hit as object), append }));
             return;
         }
-        const response = yield call(axios.get, `${API_HOST}/api/user/${userId}/viewed-products`, {
-            headers: { 'ngrok-skip-browser-warning': 'test' },
-            params,
-        });
+        const response = yield call(axios.get, `${API_HOST}/api/user/${userId}/viewed-products`, { params });
         writeApiCache(cacheKey, response.data);
         const data = response.data;
         const results = Array.isArray(data) ? data : data.results ?? [];
@@ -77,10 +71,7 @@ function* fetchPromotionalProductsSaga(action: { payload?: { page?: number; appe
             );
             return;
         }
-        const response = yield call(axios.get, `${API_HOST}/api/promotional-products`, {
-            headers: { 'ngrok-skip-browser-warning': 'test' },
-            params,
-        });
+        const response = yield call(axios.get, `${API_HOST}/api/promotional-products`, { params });
         writeApiCache(cacheKey, response.data);
         yield put(
             fetchPromotionalProductsSuccess({
