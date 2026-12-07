@@ -65,6 +65,8 @@ services:
     build:
       context: ./server
     container_name: django_server
+    # Volume монтує ./server поверх /app — без +x на host entrypoint падає з permission denied
+    entrypoint: ["/bin/sh", "/app/docker-entrypoint.sh"]
     volumes:
       - ./server:/app
       - ${MEDIA_VOLUME_HOST_PATH:-./server/media}:${DJANGO_MEDIA_ROOT:-/app/media}
@@ -155,7 +157,7 @@ services:
       NEXT_PUBLIC_MEDIA_SAME_ORIGIN: ${NEXT_PUBLIC_MEDIA_SAME_ORIGIN:-1}
       NEXT_PUBLIC_DEV: ${NEXT_PUBLIC_DEV:-0}
       SITE_URL: ${SITE_URL:-}
-      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=256}
+      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=192}
     volumes:
       - ${MEDIA_VOLUME_HOST_PATH:-./server/media}:/app/public/media
     networks:

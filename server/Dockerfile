@@ -11,11 +11,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
-RUN chmod +x /app/docker-entrypoint.sh
-
 COPY . .
+RUN chmod +x /app/docker-entrypoint.sh || true
 
 EXPOSE 8000
 
-ENTRYPOINT ["/app/docker-entrypoint.sh"]
+# Compose також задає entrypoint через /bin/sh (надійніше при bind-mount ./server)
+ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
