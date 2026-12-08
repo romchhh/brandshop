@@ -52,7 +52,7 @@ def get_sync_state():
 
 
 def mark_sync_started(trigger: str) -> bool:
-    """False — уже виконується (і запуск не старший за 3 год)."""
+    """False — уже виконується (і запуск не старший за 2 год)."""
     from django.db import transaction
 
     from shop.models import CatalogSyncState
@@ -61,7 +61,8 @@ def mark_sync_started(trigger: str) -> bool:
         obj, _ = CatalogSyncState.objects.select_for_update().get_or_create(pk=1)
         if obj.status == CatalogSyncState.STATUS_RUNNING and obj.started_at:
             age = timezone.now() - obj.started_at
-            if age < timedelta(hours=3):
+            # 2 год достатньо для повного імпорту; довше = завислий worker
+            if age < timedelta(hours=2):
                 return False
         obj.status = CatalogSyncState.STATUS_RUNNING
         obj.trigger = trigger

@@ -12,7 +12,7 @@ COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
-RUN chmod +x /app/docker-entrypoint.sh || true
+RUN chmod +x /app/docker-entrypoint.sh /app/docker-entrypoint-celery.sh || true
 
 EXPOSE 8000
 

@@ -140,7 +140,7 @@ DATABASES = {
         'HOST': _pg_str('POSTGRES_HOST', 'project_db'),
         'PORT': _pg_str('POSTGRES_PORT', '5432'),
         # Повторне використання з’єднань — менше навантаження на Postgres
-        'CONN_MAX_AGE': int(os.getenv('DJANGO_DB_CONN_MAX_AGE', '60')),
+        'CONN_MAX_AGE': int(os.getenv('DJANGO_DB_CONN_MAX_AGE', '30')),
     }
 }
 

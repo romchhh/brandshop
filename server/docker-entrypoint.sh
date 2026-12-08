@@ -1,4 +1,5 @@
 #!/bin/sh
+# Лише HTTP (gunicorn). Celery — окремий контейнер, щоб sync/OOM не клав API.
 set -e
 until cd /app
 do
@@ -13,16 +14,28 @@ do
 done
 echo "Database migrations OK."
 
-# Розклад sync створюється post_migrate (ShopConfig); collectstatic — тихо
 python manage.py collectstatic --noinput 2>/dev/null || true
 
-# HTTP: короткий timeout (довгий sync лише в Celery). 1 worker + кілька threads на малий VPS.
-GUNICORN_TIMEOUT="${GUNICORN_TIMEOUT:-90}"
-GUNICORN_WORKERS="${GUNICORN_WORKERS:-1}"
-GUNICORN_THREADS="${GUNICORN_THREADS:-3}"
-GUNICORN_MAX_REQUESTS="${GUNICORN_MAX_REQUESTS:-200}"
-CELERY_CONCURRENCY="${CELERY_CONCURRENCY:-1}"
-HEALTH_FAIL_LIMIT="${HEALTH_FAIL_LIMIT:-3}"
+# Зняти застарілий RUNNING після kill/рестарту під час імпорту
+python manage.py shell -c "
+from datetime import timedelta
+from django.utils import timezone
+from shop.models import CatalogSyncState
+from shop.sync_schedule import get_sync_state, mark_sync_finished
+st = get_sync_state()
+if st.status == CatalogSyncState.STATUS_RUNNING:
+    age = (timezone.now() - st.started_at) if st.started_at else timedelta(hours=99)
+    if age >= timedelta(minutes=30):
+        mark_sync_finished(ok=False, rows_ok=st.rows_ok or 0, message='Перервано (рестарт сервера / застарілий RUNNING)')
+        print('Cleared stale CatalogSyncState RUNNING')
+" || true
+
+# 2 sync-воркери: один завислий запит не блокує healthz/admin
+GUNICORN_TIMEOUT="${GUNICORN_TIMEOUT:-45}"
+GUNICORN_WORKERS="${GUNICORN_WORKERS:-2}"
+GUNICORN_MAX_REQUESTS="${GUNICORN_MAX_REQUESTS:-80}"
+HEALTH_FAIL_LIMIT="${HEALTH_FAIL_LIMIT:-2}"
+HEALTH_INTERVAL="${HEALTH_INTERVAL:-10}"
 
 mkdir -p /dev/shm/gunicorn 2>/dev/null || true
 WORKER_TMP_DIR="/dev/shm/gunicorn"
@@ -30,29 +43,17 @@ if [ ! -d "$WORKER_TMP_DIR" ]; then
     WORKER_TMP_DIR="/tmp"
 fi
 
-start_celery() {
-    celery -A server worker \
-        --beat \
-        --scheduler django_celery_beat.schedulers:DatabaseScheduler \
-        --loglevel="${CELERY_LOGLEVEL:-warning}" \
-        --queues=default \
-        --concurrency="$CELERY_CONCURRENCY" \
-        --prefetch-multiplier=1 \
-        --max-tasks-per-child=4 \
-        --without-gossip --without-mingle --without-heartbeat &
-    echo $!
-}
-
 start_gunicorn() {
-    gunicorn server.wsgi:application \
+    # окрема process group — можна вбити master+workers одним сигналом
+    setsid gunicorn server.wsgi:application \
         --bind 0.0.0.0:8000 \
+        --worker-class sync \
         --workers "$GUNICORN_WORKERS" \
-        --threads "$GUNICORN_THREADS" \
         --timeout "$GUNICORN_TIMEOUT" \
-        --graceful-timeout 30 \
-        --keep-alive 5 \
+        --graceful-timeout 15 \
+        --keep-alive 2 \
         --max-requests "$GUNICORN_MAX_REQUESTS" \
-        --max-requests-jitter 40 \
+        --max-requests-jitter 20 \
         --worker-tmp-dir "$WORKER_TMP_DIR" \
         --access-logfile - \
         --error-logfile - \
@@ -60,11 +61,31 @@ start_gunicorn() {
     echo $!
 }
 
+kill_gunicorn() {
+    pid="$1"
+    if [ -z "$pid" ]; then
+        return 0
+    fi
+    # спочатку process group (setsid), потім сам pid
+    kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+    i=0
+    while [ "$i" -lt 6 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        i=$((i + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "Gunicorn pid=$pid still alive — SIGKILL"
+        kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+        sleep 1
+    fi
+    wait "$pid" 2>/dev/null || true
+}
+
 check_http() {
     python - <<'PY'
 import urllib.request
 try:
-    with urllib.request.urlopen("http://127.0.0.1:8000/healthz/", timeout=4) as r:
+    with urllib.request.urlopen("http://127.0.0.1:8000/healthz/", timeout=3) as r:
         raise SystemExit(0 if r.status == 200 else 1)
 except Exception:
     raise SystemExit(1)
@@ -72,26 +93,19 @@ PY
 }
 
 GUNICORN_PID=$(start_gunicorn)
-CELERY_PID=$(start_celery)
 HEALTH_FAILS=0
 
-echo "Gunicorn pid=$GUNICORN_PID (workers=$GUNICORN_WORKERS threads=$GUNICORN_THREADS timeout=${GUNICORN_TIMEOUT}s), Celery worker+beat=$CELERY_PID"
+echo "Gunicorn pid=$GUNICORN_PID (sync workers=$GUNICORN_WORKERS timeout=${GUNICORN_TIMEOUT}s)"
 
-# Дати gunicorn піднятися перед першою перевіркою
-sleep 8
+sleep 6
 
 while true; do
     if ! kill -0 "$GUNICORN_PID" 2>/dev/null; then
         echo "Gunicorn exited — restarting…"
         GUNICORN_PID=$(start_gunicorn)
         HEALTH_FAILS=0
-        sleep 5
+        sleep 4
         continue
-    fi
-
-    if ! kill -0 "$CELERY_PID" 2>/dev/null; then
-        echo "Celery worker+beat exited — restarting…"
-        CELERY_PID=$(start_celery)
     fi
 
     if check_http; then
@@ -100,14 +114,13 @@ while true; do
         HEALTH_FAILS=$((HEALTH_FAILS + 1))
         echo "healthz fail $HEALTH_FAILS/$HEALTH_FAIL_LIMIT (gunicorn pid=$GUNICORN_PID)"
         if [ "$HEALTH_FAILS" -ge "$HEALTH_FAIL_LIMIT" ]; then
-            echo "Gunicorn unhealthy — restarting HTTP workers (Celery лишаємо)…"
-            kill "$GUNICORN_PID" 2>/dev/null || true
-            wait "$GUNICORN_PID" 2>/dev/null || true
+            echo "Gunicorn unhealthy — hard restart HTTP workers…"
+            kill_gunicorn "$GUNICORN_PID"
             GUNICORN_PID=$(start_gunicorn)
             HEALTH_FAILS=0
-            sleep 5
+            sleep 4
         fi
     fi
 
-    sleep 20
+    sleep "$HEALTH_INTERVAL"
 done

@@ -86,13 +86,10 @@ services:
       BOT_TOKEN: ${TELEGRAM_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
       ADMIN_IDS: ${ADMIN_IDS:-}
-      # HTTP timeout короткий: довгий імпорт лише в Celery
-      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-90}
-      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
-      GUNICORN_THREADS: ${GUNICORN_THREADS:-3}
-      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-200}
-      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
-      CELERY_LOGLEVEL: ${CELERY_LOGLEVEL:-warning}
+      # sync-воркери: завислий запит не блокує весь API
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-45}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-80}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}
       SITE_URL: ${SITE_URL:-}
       SHOP_FEED_NAME: ${SHOP_FEED_NAME:-BrandShop}
@@ -106,20 +103,59 @@ services:
       - project_db
       - redis
     restart: unless-stopped
-    # Залишає RAM для клієнта/бота; при OOM Docker перезапустить контейнер
-    mem_limit: 900m
+    # Лише HTTP; Celery в окремому контейнері
+    mem_limit: 450m
     healthcheck:
       test:
         [
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=4)",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=3)",
         ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 90s
+      interval: 15s
+      timeout: 4s
+      retries: 2
+      start_period: 60s
+
+  celery:
+    build:
+      context: ./server
+    container_name: django_celery
+    entrypoint: ["/bin/sh", "/app/docker-entrypoint-celery.sh"]
+    volumes:
+      - ./server:/app
+      - ${MEDIA_VOLUME_HOST_PATH:-./server/media}:${DJANGO_MEDIA_ROOT:-/app/media}
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: ${POSTGRES_HOST:-project_db}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      PAY_MERCHANT_ID: ${PAY_MERCHANT_ID}
+      PAY_SECRET_KEY: ${PAY_SECRET_KEY}
+      API_HOST: 'http://localhost:8001'
+      BOT_TOKEN: ${TELEGRAM_TOKEN}
+      ADMIN_ID: ${ADMIN_ID}
+      ADMIN_IDS: ${ADMIN_IDS:-}
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
+      CELERY_LOGLEVEL: ${CELERY_LOGLEVEL:-warning}
+      SITE_URL: ${SITE_URL:-}
+      SHOP_FEED_NAME: ${SHOP_FEED_NAME:-BrandShop}
+      DJANGO_MEDIA_ROOT: ${DJANGO_MEDIA_ROOT:-}
+      DJANGO_CACHE_REDIS_URL: ${DJANGO_CACHE_REDIS_URL:-redis://redis:6379/2}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+    networks:
+      - djangonetwork
+    depends_on:
+      - project_db
+      - redis
+      - server
+    restart: unless-stopped
+    # Імпорт каталогу: OOM тут не вбиває gunicorn
+    mem_limit: 500m
 
   bot:
     build:
