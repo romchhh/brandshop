@@ -241,7 +241,7 @@ else:
         }
     }
 
-# Celery — мінімальне споживання RAM (синк каталогу рідко, concurrency=1 у entrypoint)
+# Celery — мінімальне споживання RAM (pool=solo у docker-entrypoint-celery.sh)
 CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', 'redis://redis:6379/0')
 # Не зберігаємо результати задач у Redis — менше пам’яті
 CELERY_RESULT_BACKEND = None
@@ -250,7 +250,8 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_ACKS_LATE = True
-# Довгий імпорт з Google Таблиць (секунди); має бути менше GUNICORN_TIMEOUT
+CELERY_WORKER_MAX_TASKS_PER_CHILD = int(os.getenv('CELERY_WORKER_MAX_TASKS_PER_CHILD', '2'))
+# Довгий імпорт з Google Таблиць (окремий контейнер celery, не gunicorn)
 CELERY_TASK_TIME_LIMIT = int(os.getenv('CELERY_TASK_TIME_LIMIT', '7200'))
 CELERY_TASK_SOFT_TIME_LIMIT = int(os.getenv('CELERY_TASK_SOFT_TIME_LIMIT', '7000'))
 # Час для django-celery-beat crontab і Celery beat (за замовчуванням київський)

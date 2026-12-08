@@ -20,15 +20,15 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=48MB
+      - shared_buffers=32MB
       - -c
-      - effective_cache_size=192MB
+      - effective_cache_size=128MB
       - -c
       - work_mem=2MB
       - -c
-      - maintenance_work_mem=32MB
+      - maintenance_work_mem=24MB
       - -c
-      - max_connections=30
+      - max_connections=20
     # Лише внутрішня мережа — не світити Postgres у світ
     expose:
       - "5432"
@@ -37,7 +37,7 @@ services:
     networks:
       - djangonetwork
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 256m
 
   redis:
     image: redis:7-alpine
@@ -49,7 +49,7 @@ services:
       - --appendonly
       - "no"
       - --maxmemory
-      - 64mb
+      - 48mb
       - --maxmemory-policy
       - allkeys-lru
     expose:
@@ -59,7 +59,7 @@ services:
     networks:
       - djangonetwork
     restart: unless-stopped
-    mem_limit: 96m
+    mem_limit: 64m
 
   server:
     build:
@@ -86,10 +86,10 @@ services:
       BOT_TOKEN: ${TELEGRAM_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
       ADMIN_IDS: ${ADMIN_IDS:-}
-      # sync-воркери: завислий запит не блокує весь API
-      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-45}
+      # 2 sync-воркери: завислий запит не блокує healthz
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-35}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-80}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-60}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}
       SITE_URL: ${SITE_URL:-}
       SHOP_FEED_NAME: ${SHOP_FEED_NAME:-BrandShop}
@@ -104,7 +104,7 @@ services:
       - redis
     restart: unless-stopped
     # Лише HTTP; Celery в окремому контейнері
-    mem_limit: 450m
+    mem_limit: 380m
     healthcheck:
       test:
         [
@@ -140,7 +140,6 @@ services:
       BOT_TOKEN: ${TELEGRAM_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
       ADMIN_IDS: ${ADMIN_IDS:-}
-      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
       CELERY_LOGLEVEL: ${CELERY_LOGLEVEL:-warning}
       SITE_URL: ${SITE_URL:-}
       SHOP_FEED_NAME: ${SHOP_FEED_NAME:-BrandShop}
@@ -154,8 +153,8 @@ services:
       - redis
       - server
     restart: unless-stopped
-    # Імпорт каталогу: OOM тут не вбиває gunicorn
-    mem_limit: 500m
+    # solo-pool + lean sync; OOM тут не вбиває gunicorn
+    mem_limit: 420m
 
   bot:
     build:
@@ -175,6 +174,7 @@ services:
     networks:
       - djangonetwork
     restart: unless-stopped
+    mem_limit: 96m
 
   client:
     build:
@@ -193,7 +193,7 @@ services:
       NEXT_PUBLIC_MEDIA_SAME_ORIGIN: ${NEXT_PUBLIC_MEDIA_SAME_ORIGIN:-1}
       NEXT_PUBLIC_DEV: ${NEXT_PUBLIC_DEV:-0}
       SITE_URL: ${SITE_URL:-}
-      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=192}
+      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=160}
     volumes:
       - ${MEDIA_VOLUME_HOST_PATH:-./server/media}:/app/public/media
     networks:
@@ -201,3 +201,4 @@ services:
     depends_on:
       - server
     restart: unless-stopped
+    mem_limit: 192m

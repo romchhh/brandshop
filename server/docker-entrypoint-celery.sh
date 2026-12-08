@@ -1,5 +1,6 @@
 #!/bin/sh
 # Окремий процес: worker + beat. Sync каталогу не чіпає gunicorn.
+# pool=solo — один процес (без fork-копій), менше RAM на 2GB VPS.
 set -e
 until cd /app
 do
@@ -19,14 +20,11 @@ do
     sleep 3
 done
 
-CELERY_CONCURRENCY="${CELERY_CONCURRENCY:-1}"
-
 exec celery -A server worker \
     --beat \
+    --pool=solo \
     --scheduler django_celery_beat.schedulers:DatabaseScheduler \
     --loglevel="${CELERY_LOGLEVEL:-warning}" \
     --queues=default \
-    --concurrency="$CELERY_CONCURRENCY" \
     --prefetch-multiplier=1 \
-    --max-tasks-per-child=3 \
     --without-gossip --without-mingle --without-heartbeat

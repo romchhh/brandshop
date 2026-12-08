@@ -428,15 +428,39 @@ def _clear_sync_runtime_caches() -> None:
 
 
 def _warm_sync_runtime_caches() -> None:
-    """Один прохід по БД замість SELECT на кожен рядок таблиці."""
+    """Один прохід по БД замість SELECT на кожен рядок таблиці.
+
+    Без prefetch sizes і без description — менше RAM на малому VPS.
+    ProductProperty підвантажується точково в _merge_product_property.
+    """
     global _catalog_cache, _article_cache
-    _catalog_cache = {c.title: c for c in Catalog.objects.all()}
+    _catalog_cache = {
+        c.title: c
+        for c in Catalog.objects.only("id", "title", "active", "priority", "photo", "photo_banner")
+    }
     _article_cache = {}
     dup_pks: list[int] = []
     products = (
         Product.objects.select_related("catalog")
-        .prefetch_related("product_properties")
+        # без prefetch product_properties (головний виграш RAM); description лишаємо для безпечного save()
+        .only(
+            "id",
+            "title",
+            "article",
+            "description",
+            "price",
+            "promotional_price",
+            "photo",
+            "photo_import_source",
+            "active",
+            "priority",
+            "property_title",
+            "catalog_id",
+            "catalog__id",
+            "catalog__title",
+        )
         .order_by("pk")
+        .iterator(chunk_size=300)
     )
     for product in products:
         key = _normalize_article(product.article).lower()
@@ -613,7 +637,8 @@ def _prune_products_missing_from_sheets(
                 deleted += 1
             else:
                 hidden += 1
-    orphans = _delete_orphan_product_media()
+    # rglob по media дорогий — лише якщо реально щось прибрали
+    orphans = _delete_orphan_product_media() if (deleted or hidden) else 0
     log(
         f"Прибирання після імпорту: видалено товарів {deleted}, "
         f"сховано (є в замовленнях) {hidden}, зайвих файлів фото {orphans}."
@@ -802,6 +827,9 @@ def run_product_sync(log=print, *, trigger: str = "schedule"):
     finally:
         _SyncLogBridge.fn = None
         _sync_import_set_active(False)
+
+    # Звільнити сотні MB до prune/orphan/promo
+    _clear_sync_runtime_caches()
 
     removed = hidden = orphans = 0
     report(0.97, "Прибираю товари і фото, яких уже немає", force=True)
